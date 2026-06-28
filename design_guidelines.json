@@ -1,0 +1,189 @@
+{
+  "app_name": "AI Tools for Students 2026",
+  "personality": "4 Tactile / Playful LIGHT",
+  "personality_one_liner": "A friendly, high-energy discovery experience with chunky cards, bold typography, and expressive colors.",
+  "color": {
+    "surface": "#FAFAFA",
+    "onSurface": "#1C1C1C",
+    "surfaceSecondary": "#FFFFFF",
+    "onSurfaceSecondary": "#1C1C1C",
+    "surfaceTertiary": "#F0F0F0",
+    "onSurfaceTertiary": "#1C1C1C",
+    "surfaceInverse": "#1C1C1C",
+    "onSurfaceInverse": "#FAFAFA",
+    "brand": "#EF476F",
+    "brandPrimary": "#EF476F",
+    "onBrandPrimary": "#FFFFFF",
+    "brandSecondary": "#FFD166",
+    "onBrandSecondary": "#1C1C1C",
+    "brandTertiary": "#06D6A0",
+    "onBrandTertiary": "#1C1C1C",
+    "success": "#06D6A0",
+    "onSuccess": "#1C1C1C",
+    "warning": "#FFD166",
+    "onWarning": "#1C1C1C",
+    "error": "#EF476F",
+    "onError": "#FFFFFF",
+    "info": "#2B2C28",
+    "onInfo": "#FFFFFF",
+    "border": "#E5E5E5",
+    "borderStrong": "#CCCCCC",
+    "divider": "#F0F0F0"
+  },
+  "typography": {
+    "displayFontFamily": "Fredoka",
+    "textFontFamily": "Nunito",
+    "scale": {
+      "sm": 12,
+      "base": 14,
+      "lg": 16,
+      "xl": 20,
+      "2xl": 24
+    }
+  },
+  "spacing": {
+    "rule": "Generous tactile padding. Minimum 16px between sections. Let the chunky cards breathe.",
+    "xs": 4,
+    "sm": 8,
+    "md": 12,
+    "lg": 16,
+    "xl": 24,
+    "2xl": 32,
+    "3xl": 48
+  },
+  "radius_tokens": {
+    "sm": 6,
+    "md": 12,
+    "lg": 20,
+    "pill": 999
+  },
+  "shadow_tier": "2",
+  "navigation": "bottom_tabs",
+  "icon_set": "Phosphor",
+  "glassmorphism": {
+    "enabled": "true",
+    "do's": [
+      "Apply to bottom tab bar and sticky headers.",
+      "Use on the Floating Action Button (FAB) or sticky CTA over scrollable content."
+    ],
+    "dont's": [
+      "Do not apply to body content or individual list items.",
+      "Do not stack more than 2 glass surfaces on one screen."
+    ]
+  },
+  "platform_libraries": {
+    "glass": {
+      "ios": "expo-glass-effect",
+      "android": "expo-blur",
+      "low_end_android_fallback": "solid surfaceSecondary"
+    },
+    "image": "expo-image",
+    "blur": "expo-blur",
+    "bottom_sheet": "@gorhom/bottom-sheet",
+    "animation": "react-native-reanimated",
+    "gesture": "react-native-gesture-handler"
+  },
+  "screens": [
+    {
+      "name": "Home",
+      "purpose": "A curated countdown from Tool #10 to Tool #1 with a strong hero hook.",
+      "states": {
+        "loading": "Centered brand-colored activity indicator.",
+        "empty": "Not applicable (static curated content).",
+        "error": "Illustration with 'Failed to load tools' and a retry button."
+      },
+      "layout": "1. Hero Hook: Full-bleed image with gradient scrim and massive 'Finish homework in half the time' title. 2. Countdown List: 1-column layout of massive chunky cards. Each card uses a subtle linear gradient background, huge watermark ranking number (#10, #9), and the tool logo + brief text."
+    },
+    {
+      "name": "Tool Detail",
+      "purpose": "In-depth look at a specific AI tool, explaining why students love it.",
+      "states": {
+        "loading": "Skeleton loader matching the hero banner and text blocks.",
+        "empty": "Illustration stating 'Tool not found'.",
+        "error": "Error message with a 'Go Back' button."
+      },
+      "layout": "1. Sticky header (glassmorphic) with tool name. 2. Content: Tool logo, category tags (brandTertiary tinted chips), 'Why Students Love It' section, Key Features (bulleted list with icons). 3. Sticky Primary CTA ('Visit Tool') at the bottom."
+    },
+    {
+      "name": "Favorites",
+      "purpose": "Saved tools for quick reference.",
+      "states": {
+        "loading": "Skeleton grid.",
+        "empty": "Playful illustration with 'No favorites yet! Go save some tools.' and a 'Browse Tools' CTA.",
+        "error": "Error message with 'Retry' button."
+      },
+      "layout": "2-column flex-wrap grid of smaller tool cards. Each card has the tool icon, name, category, and a filled heart icon button."
+    },
+    {
+      "name": "SearchFilter",
+      "purpose": "Find tools by specific student use-cases (Writing, Research, etc.).",
+      "states": {
+        "loading": "Spinner in the center of the list.",
+        "empty": "Illustration with 'No tools found for this category'.",
+        "error": "Error message with 'Retry' button."
+      },
+      "layout": "1. Sticky top search bar + horizontal scrollable row of pill-shaped category filters (Writing, Research, Design, etc.). 2. 1-column list of search results below."
+    },
+    {
+      "name": "Final Thoughts",
+      "purpose": "Wrap-up editorial screen with a final CTA.",
+      "states": {
+        "loading": "Spinner.",
+        "empty": "Not applicable.",
+        "error": "Error message."
+      },
+      "layout": "Editorial-style layout with a centered illustration, bold summary text about the future of AI for students, and a primary CTA to 'Share this guide'."
+    }
+  ],
+  "images": {
+    "hero_student": {
+      "url": "https://images.unsplash.com/photo-1741699428220-65f37f3fbbcb?crop=entropy&cs=srgb&fm=jpg&ixid=M3w3NTY2NzB8MHwxfHNlYXJjaHwxfHxzdHVkZW50JTIwc3R1ZHlpbmclMjBhZXN0aGV0aWMlMjBwaG90b3xlbnwwfHx8fDE3ODI2NTkwNDZ8MA&ixlib=rb-4.1.0&q=85",
+      "alt": "Student studying at a library with books"
+    },
+    "chatgpt_logo": {
+      "url": "https://images.unsplash.com/photo-1782414961122-d46c639b393c?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjA3MDR8MHwxfHNlYXJjaHwxfHxDaGF0R1BUJTIwbG9nbyUyMHRyYW5zcGFyZW50fGVufDB8fHx8MTc4MjY1OTA0Nnww&ixlib=rb-4.1.0&q=85",
+      "alt": "ChatGPT Logo"
+    },
+    "google_gemini_logo": {
+      "url": "https://images.unsplash.com/photo-1777785113207-c0fdd05ae937?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjA1NzV8MHwxfHNlYXJjaHwxfHxHb29nbGUlMjBHZW1pbmklMjBsb2dvJTIwdHJhbnNwYXJlbnR8ZW58MHx8fHwxNzgyNjU5MDQ2fDA&ixlib=rb-4.1.0&q=85",
+      "alt": "Google Gemini Logo"
+    },
+    "canva_logo": {
+      "url": "https://images.unsplash.com/photo-1649091245823-18be815da4f7?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjA1NzR8MHwxfHNlYXJjaHwxfHxDYW52YSUyMGxvZ28lMjB0cmFuc3BhcmVudHxlbnwwfHx8fDE3ODI2NTkwNDZ8MA&ixlib=rb-4.1.0&q=85",
+      "alt": "Canva Logo"
+    },
+    "grammarly_logo": {
+      "url": "https://images.unsplash.com/photo-1753931043704-a7856fec33a3?crop=entropy&cs=srgb&fm=jpg&ixid=M3w3NTY2NzB8MHwxfHNlYXJjaHwxfHxHcmFtbWFybHklMjBsb2dvJTIwdHJhbnNwYXJlbnR8ZW58MHx8fHwxNzgyNjU5MDQ3fDA&ixlib=rb-4.1.0&q=85",
+      "alt": "Grammarly Logo"
+    },
+    "notion_logo": {
+      "url": "https://images.unsplash.com/photo-1683114010575-3ead4403180e?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjA1NzV8MHwxfHNlYXJjaHwxfHxOb3Rpb24lMjBsb2dvJTIwdHJhbnNwYXJlbnR8ZW58MHx8fHwxNzgyNjU5MDQ2fDA&ixlib=rb-4.1.0&q=85",
+      "alt": "Notion Logo"
+    },
+    "elevenlabs_logo": {
+      "url": "https://images.pexels.com/photos/31714295/pexels-photo-31714295.png?auto=compress&cs=tinysrgb&dpr=2&h=650&w=940",
+      "alt": "ElevenLabs Logo"
+    },
+    "claude_logo": {
+      "url": "https://images.unsplash.com/photo-1781444428955-cd212e0ab129?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjA2MDV8MHwxfHNlYXJjaHwxfHxDbGF1ZGUlMjBBSSUyMGxvZ28lMjB0cmFuc3BhcmVudHxlbnwwfHx8fDE3ODI2NTkwNDZ8MA&ixlib=rb-4.1.0&q=85",
+      "alt": "Claude AI Logo"
+    }
+  ],
+  "haptics": {
+    "primary_button_press": "impactMedium",
+    "tab_change": "impactLight",
+    "save_favorite": "impactMedium",
+    "card_press": "impactLight"
+  },
+  "instructions_to_main_agent": [
+    "Use Personality 4 (Tactile / Playful LIGHT). Elements should feel chunky, touchable, and friendly. Avoid flat enterprise aesthetics.",
+    "Typography MUST use Fredoka for headings/numbers and Nunito for text. Ensure rankings (#10, #9, etc.) are massive and bold.",
+    "Implement the sticky primary CTA pattern at the bottom of the Tool Detail screen over scrolling content. Use glassmorphism on its background container.",
+    "For the tool countdown cards, use `expo-linear-gradient` with soft pastel/brand-tinted gradients. Watermark the ranking number (e.g. #10) huge in the background of the card.",
+    "For tools missing logos (Perplexity, Gamma), use the initials fallback pattern: 2-3 letters centered in a brandTertiary tinted circle or rounded square.",
+    "When placing text over the hero image, you MUST use a vertical gradient scrim (transparent to 80%+ surfaceInverse) to guarantee contrast.",
+    "Ensure dark mode is supported with proper tonal adjustments. Avoid pure black backgrounds; use #121212 for the base.",
+    "Add Phosphor icons (filled for active, outlined for inactive).",
+    "Ensure the #1 Tool (NotebookLM) has a uniquely richer gradient or visual treatment to emphasize it as the top pick."
+  ]
+}
