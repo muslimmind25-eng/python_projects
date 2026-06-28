@@ -104,7 +104,7 @@ export default function SeoScreen() {
             />
             <Text style={styles.helper}>
               {state.script
-                ? "We&apos;ll include a 1500-char script excerpt for better relevance."
+                ? "We'll include a 1500-char script excerpt for better relevance."
                 : "Generate a script first for richer SEO output (optional)."}
             </Text>
             <Button

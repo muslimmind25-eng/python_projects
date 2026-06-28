@@ -49,7 +49,7 @@ export function ToastHost() {
   }, []);
 
   return (
-    <View pointerEvents="none" style={styles.host} testID="toast-host">
+    <View style={styles.host} testID="toast-host">
       {items.map((it) => (
         <ToastRow key={it.id} item={it} />
       ))}
@@ -84,11 +84,13 @@ function ToastRow({ item }: { item: ToastItem }) {
 const styles = StyleSheet.create({
   host: {
     position: "absolute",
-    top: spacing.lg,
+    top: 80,
     right: spacing.lg,
     gap: spacing.sm,
     zIndex: 9999,
     maxWidth: 360,
+    // @ts-expect-error RN Web supports pointerEvents in style
+    pointerEvents: "box-none",
   },
   toast: {
     flexDirection: "row",
