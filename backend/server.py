@@ -1,354 +1,634 @@
-from fastapi import FastAPI, APIRouter, HTTPException
-from dotenv import load_dotenv
-from starlette.middleware.cors import CORSMiddleware
-from motor.motor_asyncio import AsyncIOMotorClient
-import os
+import base64
+import io
+import json
 import logging
-from pathlib import Path
-from pydantic import BaseModel, Field
-from typing import List, Optional
+import os
+import re
+import uuid
 from datetime import datetime, timezone
+from pathlib import Path
+from typing import List, Literal, Optional
 
+from dotenv import load_dotenv
+from fastapi import FastAPI, APIRouter, HTTPException
+from fastapi.responses import Response
+from motor.motor_asyncio import AsyncIOMotorClient
+from pydantic import BaseModel, Field
+from starlette.middleware.cors import CORSMiddleware
+
+from emergentintegrations.llm.chat import LlmChat, UserMessage
+from emergentintegrations.llm.openai.text_to_speech import OpenAITextToSpeech
+from emergentintegrations.llm.openai.speech_to_text import OpenAISpeechToText
+from emergentintegrations.llm.openai.image_generation import OpenAIImageGeneration
+
+# ---------- Setup ----------
 ROOT_DIR = Path(__file__).parent
-load_dotenv(ROOT_DIR / '.env')
+load_dotenv(ROOT_DIR / ".env")
 
-# MongoDB connection
-mongo_url = os.environ['MONGO_URL']
-client = AsyncIOMotorClient(mongo_url)
-db = client[os.environ['DB_NAME']]
+EMERGENT_LLM_KEY = os.environ.get("EMERGENT_LLM_KEY", "")
+MONGO_URL = os.environ["MONGO_URL"]
+DB_NAME = os.environ["DB_NAME"]
 
-app = FastAPI()
-api_router = APIRouter(prefix="/api")
+client = AsyncIOMotorClient(MONGO_URL)
+db = client[DB_NAME]
 
+TMP_DIR = Path("/tmp/ai_scale_studio")
+TMP_DIR.mkdir(parents=True, exist_ok=True)
 
-# ---------- Curated AI Tools dataset ----------
-TOOLS_DATA = [
-    {
-        "id": "notebooklm",
-        "rank": 1,
-        "name": "NotebookLM",
-        "tagline": "Turn your own notes into a personal AI study coach.",
-        "category": "Study",
-        "categories": ["Study", "Notes", "Research"],
-        "initials": "NL",
-        "brandColor": "#4F86F7",
-        "gradient": ["#A7C7FF", "#E9D8FF"],
-        "url": "https://notebooklm.google.com",
-        "description": "Upload your lecture notes, PDFs, or study materials, and NotebookLM helps summarize them, answer questions, and even explain difficult concepts based on your own documents. For students, this can completely change the way you study.",
-        "whyStudentsLove": "It only uses YOUR materials, so answers stay grounded in your syllabus — perfect for exam prep.",
-        "features": [
-            "Upload lecture PDFs and notes",
-            "Ask questions grounded in your sources",
-            "Auto-generate study guides and FAQs",
-            "Listen to AI-narrated audio overviews",
-        ],
-        "isTopPick": True,
-    },
-    {
-        "id": "claude",
-        "rank": 2,
-        "name": "Claude",
-        "tagline": "Thoughtful AI for long reads, essays, and reports.",
-        "category": "Writing",
-        "categories": ["Writing", "Research", "Study"],
-        "initials": "Cl",
-        "brandColor": "#D97757",
-        "gradient": ["#FFD7B5", "#FFE9A8"],
-        "url": "https://claude.ai",
-        "description": "Claude is one of the best AI assistants for reading long documents and giving thoughtful explanations. It's excellent for studying, summarizing PDFs, and writing reports. Many students prefer Claude because of its detailed responses.",
-        "whyStudentsLove": "Detailed, nuanced answers and huge context windows make it ideal for long PDFs and textbooks.",
-        "features": [
-            "Summarize long PDFs and articles",
-            "Write structured essays and reports",
-            "Explain complex topics step-by-step",
-            "Project files for ongoing research",
-        ],
-        "isTopPick": False,
-    },
-    {
-        "id": "elevenlabs",
-        "rank": 3,
-        "name": "ElevenLabs",
-        "tagline": "Realistic AI voices for presentations and videos.",
-        "category": "Audio",
-        "categories": ["Audio", "Presentations"],
-        "initials": "11",
-        "brandColor": "#1C1C1C",
-        "gradient": ["#E5E5E5", "#FFD9DE"],
-        "url": "https://elevenlabs.io",
-        "description": "ElevenLabs creates natural AI voices that sound incredibly human. It's perfect for YouTube creators, presentations, and educational content.",
-        "whyStudentsLove": "Lifelike voiceovers in seconds — great for class projects, videos, and reading study material aloud.",
-        "features": [
-            "Studio-quality AI voiceovers",
-            "29+ languages supported",
-            "Voice cloning for creators",
-            "Free plan with monthly credits",
-        ],
-        "isTopPick": False,
-    },
-    {
-        "id": "gamma",
-        "rank": 4,
-        "name": "Gamma",
-        "tagline": "Generate beautiful presentations from a prompt.",
-        "category": "Presentations",
-        "categories": ["Presentations", "Design"],
-        "initials": "Ga",
-        "brandColor": "#7C5CFC",
-        "gradient": ["#E0D6FF", "#FFE0F0"],
-        "url": "https://gamma.app",
-        "description": "Creating presentations can take hours. Gamma lets you generate beautiful presentations from just a simple prompt. Type your topic, and it creates slides with text, layouts, and visuals automatically.",
-        "whyStudentsLove": "Skip the slide-design grind — go from topic to polished deck in under a minute.",
-        "features": [
-            "Prompt-to-deck in seconds",
-            "Auto layouts, images, and icons",
-            "Export to PDF or PPT",
-            "Free credits every month",
-        ],
-        "isTopPick": False,
-    },
-    {
-        "id": "notion-ai",
-        "rank": 5,
-        "name": "Notion AI",
-        "tagline": "Your smart digital notebook for class.",
-        "category": "Notes",
-        "categories": ["Notes", "Study", "Writing"],
-        "initials": "No",
-        "brandColor": "#1C1C1C",
-        "gradient": ["#F0F0F0", "#FFE9A8"],
-        "url": "https://www.notion.so/product/ai",
-        "description": "Notion AI can summarize class notes, organize information, create study plans, and even help brainstorm project ideas. It's like having a smart digital notebook.",
-        "whyStudentsLove": "All your notes, study plans, and to-dos in one place — with an AI that summarizes everything.",
-        "features": [
-            "Summarize and rewrite notes",
-            "Create study plans and trackers",
-            "Brainstorm project ideas",
-            "Sync across devices",
-        ],
-        "isTopPick": False,
-    },
-    {
-        "id": "grammarly",
-        "rank": 6,
-        "name": "Grammarly",
-        "tagline": "Catch every grammar slip in essays and emails.",
-        "category": "Writing",
-        "categories": ["Writing"],
-        "initials": "Gr",
-        "brandColor": "#15C39A",
-        "gradient": ["#B8F2DC", "#E9F7C5"],
-        "url": "https://www.grammarly.com",
-        "description": "Even great ideas can lose impact because of grammar mistakes. Grammarly checks your spelling, grammar, punctuation, and writing clarity instantly. It's a must-have for essays, emails, and assignments.",
-        "whyStudentsLove": "Polish essays and emails instantly — clarity, tone, and grammar in one click.",
-        "features": [
-            "Real-time grammar and spell check",
-            "Clarity and tone suggestions",
-            "Plagiarism checker (premium)",
-            "Works in browsers and docs",
-        ],
-        "isTopPick": False,
-    },
-    {
-        "id": "canva-ai",
-        "rank": 7,
-        "name": "Canva AI",
-        "tagline": "Design presentations, posters, and resumes in minutes.",
-        "category": "Design",
-        "categories": ["Design", "Presentations"],
-        "initials": "Ca",
-        "brandColor": "#00C4CC",
-        "gradient": ["#B5F0F2", "#D6E8FF"],
-        "url": "https://www.canva.com",
-        "description": "Need to design a presentation, resume, poster, or social media graphic? Canva AI makes it incredibly easy. Just type what you want, and Canva helps generate professional-looking designs in minutes.",
-        "whyStudentsLove": "Drag, drop, prompt — professional-looking designs without any design experience.",
-        "features": [
-            "Magic Design from a prompt",
-            "Thousands of free templates",
-            "AI image and text tools",
-            "Free for students and teachers",
-        ],
-        "isTopPick": False,
-    },
-    {
-        "id": "perplexity",
-        "rank": 8,
-        "name": "Perplexity AI",
-        "tagline": "An AI search engine that gives you real sources.",
-        "category": "Research",
-        "categories": ["Research", "Study"],
-        "initials": "Px",
-        "brandColor": "#1FB8CD",
-        "gradient": ["#BDEFF5", "#D6F0E8"],
-        "url": "https://www.perplexity.ai",
-        "description": "Imagine having an AI search engine that actually gives you sources. That's exactly what Perplexity AI does. Instead of searching through dozens of websites, it provides clear answers along with references, making it perfect for research projects.",
-        "whyStudentsLove": "Cited sources for every answer — research projects just got 10x faster.",
-        "features": [
-            "Cited answers with links",
-            "Follow-up questions in context",
-            "Focus modes (Academic, YouTube, Reddit)",
-            "Free unlimited quick searches",
-        ],
-        "isTopPick": False,
-    },
-    {
-        "id": "gemini",
-        "rank": 9,
-        "name": "Google Gemini",
-        "tagline": "Google's AI built into your workflow.",
-        "category": "Research",
-        "categories": ["Research", "Writing", "Study"],
-        "initials": "Gm",
-        "brandColor": "#4285F4",
-        "gradient": ["#C9DDFF", "#FFE0F0"],
-        "url": "https://gemini.google.com",
-        "description": "Gemini is Google's AI assistant. It's great for research, summarizing long articles, answering questions, and helping students understand complex concepts. If you already use Google Workspace, Gemini fits right into your workflow.",
-        "whyStudentsLove": "Works inside Docs, Gmail, and Drive — perfect if your school uses Google Workspace.",
-        "features": [
-            "Research and summaries",
-            "Image and document understanding",
-            "Workspace integration",
-            "Free tier with generous limits",
-        ],
-        "isTopPick": False,
-    },
-    {
-        "id": "chatgpt",
-        "rank": 10,
-        "name": "ChatGPT",
-        "tagline": "The all-rounder AI assistant for every subject.",
-        "category": "Writing",
-        "categories": ["Writing", "Study", "Research"],
-        "initials": "Ch",
-        "brandColor": "#10A37F",
-        "gradient": ["#C5F1E0", "#D9F0FF"],
-        "url": "https://chat.openai.com",
-        "description": "Whether you need help understanding difficult topics, solving math problems, writing essays, or brainstorming ideas, ChatGPT is one of the most powerful AI assistants available. Just remember: use it to learn, not to copy homework.",
-        "whyStudentsLove": "It does a bit of everything — explanations, math, essays, brainstorming, and study prep.",
-        "features": [
-            "Step-by-step explanations",
-            "Essay and code help",
-            "Voice and image input",
-            "Free tier with GPT-4o mini",
-        ],
-        "isTopPick": False,
-    },
-]
+app = FastAPI(title="AI Scale Studio API")
+api = APIRouter(prefix="/api")
 
-CATEGORIES = ["All", "Writing", "Research", "Study", "Notes", "Design", "Presentations", "Audio"]
+logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(name)s] %(message)s")
+logger = logging.getLogger("ai-scale-studio")
 
 
 # ---------- Models ----------
-class Tool(BaseModel):
-    id: str
-    rank: int
-    name: str
-    tagline: str
-    category: str
-    categories: List[str]
-    initials: str
-    brandColor: str
-    gradient: List[str]
-    url: str
+class TopicRequest(BaseModel):
+    niche: str = Field(default="AI tools")
+    audience: str = Field(default="US students and professionals")
+    vibe: str = Field(default="informative, energetic, beginner-friendly")
+    count: int = Field(default=8, ge=3, le=12)
+
+
+class TopicIdea(BaseModel):
+    title: str
+    hook: str
+    angle: str
+    seo_score: int
+    estimated_search_volume: str
+
+
+class TopicResponse(BaseModel):
+    topics: List[TopicIdea]
+
+
+class ScriptRequest(BaseModel):
+    topic: str
+    target_length_min: int = Field(default=8, ge=3, le=15)
+    tone: str = Field(default="friendly, energetic American English")
+    audience: str = Field(default="US viewers interested in AI tools and productivity")
+
+
+class ScriptResponse(BaseModel):
+    script: str
+    word_count: int
+    estimated_minutes: float
+    sections: dict
+
+
+class SeoRequest(BaseModel):
+    topic: str
+    script_excerpt: Optional[str] = None
+
+
+class SeoResponse(BaseModel):
+    title: str
     description: str
-    whyStudentsLove: str
-    features: List[str]
-    isTopPick: bool
+    tags: List[str]
+    keywords: List[str]
+    hashtags: List[str]
 
 
-class FavoriteCreate(BaseModel):
-    device_id: str
-    tool_id: str
+class VoiceoverRequest(BaseModel):
+    text: str = Field(..., min_length=1, max_length=4000)
+    voice_gender: Literal["male", "female"] = "male"
+    speed: float = Field(default=1.0, ge=0.5, le=2.0)
+    model: Literal["tts-1", "tts-1-hd"] = "tts-1"
 
 
-class FavoriteOut(BaseModel):
+class VoiceoverResponse(BaseModel):
+    job_id: str
+    audio_base64: str
+    audio_url: str
+    voice: str
+    duration_estimate_seconds: float
+
+
+class CaptionsRequest(BaseModel):
+    voiceover_job_id: str
+
+
+class CaptionSegment(BaseModel):
+    id: int
+    start: float
+    end: float
+    text: str
+
+
+class CaptionsResponse(BaseModel):
+    segments: List[CaptionSegment]
+    srt: str
+
+
+class ThumbnailRequest(BaseModel):
+    prompt: str = Field(..., min_length=4, max_length=900)
+    num_variants: int = Field(default=3, ge=1, le=4)
+
+
+class ThumbnailResponse(BaseModel):
+    job_id: str
+    images_base64: List[str]
+
+
+class ProjectCreate(BaseModel):
+    title: str
+    topic: Optional[str] = None
+    script: Optional[str] = None
+    seo: Optional[dict] = None
+    voiceover_job_id: Optional[str] = None
+    captions_srt: Optional[str] = None
+    thumbnail_job_id: Optional[str] = None
+    thumbnail_base64: Optional[str] = None
+    status: str = "draft"
+
+
+class ProjectUpdate(BaseModel):
+    title: Optional[str] = None
+    topic: Optional[str] = None
+    script: Optional[str] = None
+    seo: Optional[dict] = None
+    voiceover_job_id: Optional[str] = None
+    captions_srt: Optional[str] = None
+    thumbnail_job_id: Optional[str] = None
+    thumbnail_base64: Optional[str] = None
+    status: Optional[str] = None
+
+
+class Project(BaseModel):
     id: str
-    device_id: str
-    tool_id: str
+    title: str
+    topic: Optional[str] = None
+    script: Optional[str] = None
+    seo: Optional[dict] = None
+    voiceover_job_id: Optional[str] = None
+    captions_srt: Optional[str] = None
+    thumbnail_job_id: Optional[str] = None
+    thumbnail_base64: Optional[str] = None
+    status: str
     created_at: str
+    updated_at: str
+
+
+# ---------- Helpers ----------
+def _check_key():
+    if not EMERGENT_LLM_KEY:
+        raise HTTPException(status_code=500, detail="EMERGENT_LLM_KEY not configured")
+
+
+def _extract_json(text: str) -> dict:
+    """Pull the first JSON object/array out of a model reply."""
+    fenced = re.search(r"```(?:json)?\s*(.*?)\s*```", text, re.DOTALL)
+    if fenced:
+        text = fenced.group(1)
+    start = text.find("{")
+    start_arr = text.find("[")
+    if start == -1 or (start_arr != -1 and start_arr < start):
+        start = start_arr
+    if start == -1:
+        raise ValueError("No JSON object found in model output")
+    depth = 0
+    in_str = False
+    esc = False
+    open_ch = text[start]
+    close_ch = "}" if open_ch == "{" else "]"
+    for i in range(start, len(text)):
+        ch = text[i]
+        if esc:
+            esc = False
+            continue
+        if ch == "\\":
+            esc = True
+            continue
+        if ch == '"':
+            in_str = not in_str
+            continue
+        if in_str:
+            continue
+        if ch == open_ch:
+            depth += 1
+        elif ch == close_ch:
+            depth -= 1
+            if depth == 0:
+                return json.loads(text[start : i + 1])
+    raise ValueError("Unterminated JSON in model output")
+
+
+def _new_chat(system: str, session_id: Optional[str] = None) -> LlmChat:
+    return LlmChat(
+        api_key=EMERGENT_LLM_KEY,
+        session_id=session_id or f"session-{uuid.uuid4()}",
+        system_message=system,
+    ).with_model("openai", "gpt-4o-mini")
+
+
+def _now_iso() -> str:
+    return datetime.now(timezone.utc).isoformat()
+
+
+def _format_srt_timestamp(seconds: float) -> str:
+    if seconds < 0:
+        seconds = 0
+    h = int(seconds // 3600)
+    m = int((seconds % 3600) // 60)
+    s = int(seconds % 60)
+    ms = int(round((seconds - int(seconds)) * 1000))
+    return f"{h:02}:{m:02}:{s:02},{ms:03}"
+
+
+def _segments_to_srt(segments: List[dict]) -> str:
+    lines: List[str] = []
+    for idx, seg in enumerate(segments, start=1):
+        start = _format_srt_timestamp(seg["start"])
+        end = _format_srt_timestamp(seg["end"])
+        text = (seg.get("text") or "").strip()
+        lines.append(str(idx))
+        lines.append(f"{start} --> {end}")
+        lines.append(text)
+        lines.append("")
+    return "\n".join(lines)
 
 
 # ---------- Routes ----------
-@api_router.get("/")
+@api.get("/")
 async def root():
-    return {"message": "AI Tools for Students 2026 API", "tools_count": len(TOOLS_DATA)}
+    return {"app": "AI Scale Studio", "status": "ok"}
 
 
-@api_router.get("/tools", response_model=List[Tool])
-async def list_tools(category: Optional[str] = None, q: Optional[str] = None):
-    tools = TOOLS_DATA
-    if category and category != "All":
-        tools = [t for t in tools if category in t["categories"]]
-    if q:
-        ql = q.lower().strip()
-        tools = [
-            t for t in tools
-            if ql in t["name"].lower()
-            or ql in t["tagline"].lower()
-            or ql in t["description"].lower()
-            or any(ql in c.lower() for c in t["categories"])
-        ]
-    # Always sorted by rank ascending (#1 first)
-    return sorted(tools, key=lambda x: x["rank"])
+# --- Topic Generator ---
+@api.post("/topics/generate", response_model=TopicResponse)
+async def generate_topics(req: TopicRequest):
+    _check_key()
+    system = (
+        "You are a top-tier YouTube content strategist specialized in the US AI / tech / "
+        "productivity / education / business / finance / coding / future-tech niches. "
+        "Generate trending, click-worthy video ideas for a faceless long-form YouTube channel called "
+        "'AI Scale Labs'. Always reply ONLY with strict JSON. American English."
+    )
+    user_msg = (
+        f"Generate {req.count} fresh, trending YouTube video topic ideas for {datetime.now().year}.\n"
+        f"Niche: {req.niche}\n"
+        f"Audience: {req.audience}\n"
+        f"Vibe: {req.vibe}\n\n"
+        "Requirements:\n"
+        "- US audience focus, plain American English\n"
+        "- Each title should be SEO-optimized, 50-70 chars, click-worthy, no clickbait lies\n"
+        "- Cover trending and evergreen ideas (AI tools, AI news, productivity, education, business, finance, coding, future tech)\n"
+        "- Include a strong 1-line hook (curiosity, benefit, or pain point)\n"
+        "- Include a unique angle/differentiator\n"
+        "- seo_score: integer 1-100 (your honest estimate of CTR potential + search trend)\n"
+        "- estimated_search_volume: one of 'Low', 'Medium', 'High', 'Very High'\n\n"
+        "Return ONLY this JSON (no prose):\n"
+        '{ "topics": [ { "title": "...", "hook": "...", "angle": "...", '
+        '"seo_score": 85, "estimated_search_volume": "High" } ] }'
+    )
+    try:
+        chat = _new_chat(system)
+        resp = await chat.send_message(UserMessage(text=user_msg))
+        data = _extract_json(resp)
+        if "topics" not in data or not isinstance(data["topics"], list):
+            raise ValueError("Bad model output")
+        topics = [TopicIdea(**t) for t in data["topics"][: req.count]]
+        return TopicResponse(topics=topics)
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.exception("topic generation failed")
+        raise HTTPException(status_code=502, detail=f"Topic generation failed: {e}")
 
 
-@api_router.get("/tools/countdown", response_model=List[Tool])
-async def list_tools_countdown():
-    """Returns tools in countdown order (#10 -> #1)."""
-    return sorted(TOOLS_DATA, key=lambda x: -x["rank"])
+# --- Script Generator ---
+@api.post("/scripts/generate", response_model=ScriptResponse)
+async def generate_script(req: ScriptRequest):
+    _check_key()
+    target_words = req.target_length_min * 150  # ~150 wpm conversational
+    system = (
+        "You are an elite faceless YouTube scriptwriter for 'AI Scale Labs'. "
+        "You write in simple American English with high retention. Use short, punchy sentences. "
+        "Speak directly to the viewer. Use 'you' frequently. Add storytelling, concrete examples, "
+        "and pattern interrupts. Optimize the first 30 seconds for retention. End with a clear "
+        "subscribe + CTA. Always reply with the full script as plain readable prose, with "
+        "clear section markers in [BRACKETS]."
+    )
+    user_msg = (
+        f"Write a complete long-form YouTube script.\n"
+        f"Topic: {req.topic}\n"
+        f"Target length: ~{req.target_length_min} minutes (~{target_words} words)\n"
+        f"Tone: {req.tone}\n"
+        f"Audience: {req.audience}\n\n"
+        "Structure (use ALL of these section labels exactly as shown, on their own line):\n"
+        "[HOOK] - 2-4 sentences, curiosity/benefit hook, pattern interrupt\n"
+        "[INTRO] - briefly introduce channel and what they'll learn, tease the payoff\n"
+        "[MAIN CONTENT] - the bulk of the value. Use sub-points, examples, mini-stories, "
+        "and analogies. Add 1-2 retention pattern interrupts.\n"
+        "[CTA] - invite to subscribe to AI Scale Labs, like, and turn on notifications\n"
+        "[OUTRO] - thank the viewer, tease the next video.\n\n"
+        "Write the actual narration only. No camera notes, no scene directions. "
+        "Avoid em-dashes. Avoid filler. Output the script as continuous prose."
+    )
+    try:
+        chat = _new_chat(system)
+        script = await chat.send_message(UserMessage(text=user_msg))
+        script = script.strip()
+        sections = _split_sections(script)
+        wc = len(re.findall(r"\b\w+\b", script))
+        return ScriptResponse(
+            script=script,
+            word_count=wc,
+            estimated_minutes=round(wc / 150, 1),
+            sections=sections,
+        )
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.exception("script generation failed")
+        raise HTTPException(status_code=502, detail=f"Script generation failed: {e}")
 
 
-@api_router.get("/categories", response_model=List[str])
-async def list_categories():
-    return CATEGORIES
+def _split_sections(script: str) -> dict:
+    labels = ["HOOK", "INTRO", "MAIN CONTENT", "CTA", "OUTRO"]
+    sections = {l: "" for l in labels}
+    indices: List[tuple] = []
+    for l in labels:
+        m = re.search(rf"\[{re.escape(l)}\]", script, re.IGNORECASE)
+        if m:
+            indices.append((l, m.start(), m.end()))
+    indices.sort(key=lambda x: x[1])
+    for i, (label, start, end) in enumerate(indices):
+        text_start = end
+        text_end = indices[i + 1][1] if i + 1 < len(indices) else len(script)
+        sections[label] = script[text_start:text_end].strip()
+    return sections
 
 
-@api_router.get("/tools/{tool_id}", response_model=Tool)
-async def get_tool(tool_id: str):
-    tool = next((t for t in TOOLS_DATA if t["id"] == tool_id), None)
-    if not tool:
-        raise HTTPException(status_code=404, detail="Tool not found")
-    return tool
+# --- SEO Generator ---
+@api.post("/seo/generate", response_model=SeoResponse)
+async def generate_seo(req: SeoRequest):
+    _check_key()
+    system = (
+        "You are a YouTube SEO expert. Generate YouTube metadata that drives clicks and ranks. "
+        "Always reply ONLY with strict JSON. American English. No clickbait lies."
+    )
+    excerpt = (req.script_excerpt or "")[:1500]
+    user_msg = (
+        f"Topic: {req.topic}\n"
+        f"Script excerpt (optional context):\n{excerpt}\n\n"
+        "Generate a complete YouTube SEO pack:\n"
+        "- title: <= 70 chars, click-worthy + SEO keywords\n"
+        "- description: 600-1200 chars. Start with a 2-3 sentence hook. Include chapters placeholder, "
+        "links section placeholder, and 3-5 search-friendly paragraphs.\n"
+        "- tags: 15-25 lowercase YouTube tags (specific + broad mix)\n"
+        "- keywords: 10-15 SEO keywords / search queries (varied length)\n"
+        "- hashtags: 5-8 hashtags (no #, just the word)\n\n"
+        "Return ONLY this JSON:\n"
+        '{ "title": "...", "description": "...", "tags": ["..."], '
+        '"keywords": ["..."], "hashtags": ["..."] }'
+    )
+    try:
+        chat = _new_chat(system)
+        resp = await chat.send_message(UserMessage(text=user_msg))
+        data = _extract_json(resp)
+        return SeoResponse(
+            title=data["title"],
+            description=data["description"],
+            tags=data.get("tags", []),
+            keywords=data.get("keywords", []),
+            hashtags=data.get("hashtags", []),
+        )
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.exception("seo generation failed")
+        raise HTTPException(status_code=502, detail=f"SEO generation failed: {e}")
 
 
-@api_router.get("/favorites/{device_id}", response_model=List[str])
-async def list_favorites(device_id: str):
-    docs = await db.favorites.find({"device_id": device_id}, {"_id": 0, "tool_id": 1}).to_list(1000)
-    return [d["tool_id"] for d in docs]
+# --- Voiceover (TTS) ---
+VOICE_MAP = {"male": "onyx", "female": "nova"}
 
 
-@api_router.post("/favorites", response_model=FavoriteOut)
-async def add_favorite(payload: FavoriteCreate):
-    tool = next((t for t in TOOLS_DATA if t["id"] == payload.tool_id), None)
-    if not tool:
-        raise HTTPException(status_code=404, detail="Tool not found")
-    import uuid
+@api.post("/voiceover/generate", response_model=VoiceoverResponse)
+async def generate_voiceover(req: VoiceoverRequest):
+    _check_key()
+    voice = VOICE_MAP[req.voice_gender]
+    try:
+        tts = OpenAITextToSpeech(api_key=EMERGENT_LLM_KEY)
+        audio_bytes = await tts.generate_speech(
+            text=req.text,
+            model=req.model,
+            voice=voice,
+            speed=req.speed,
+            response_format="mp3",
+        )
+        job_id = str(uuid.uuid4())
+        path = TMP_DIR / f"voice-{job_id}.mp3"
+        path.write_bytes(audio_bytes)
+        b64 = base64.b64encode(audio_bytes).decode("ascii")
+        word_count = len(re.findall(r"\b\w+\b", req.text))
+        duration_est = (word_count / 150) * 60 / max(req.speed, 0.1)
+        doc = {
+            "id": job_id,
+            "voice": voice,
+            "voice_gender": req.voice_gender,
+            "model": req.model,
+            "speed": req.speed,
+            "text": req.text,
+            "path": str(path),
+            "created_at": _now_iso(),
+        }
+        await db.voiceovers.insert_one(doc)
+        return VoiceoverResponse(
+            job_id=job_id,
+            audio_base64=b64,
+            audio_url=f"/api/voiceover/{job_id}/audio",
+            voice=voice,
+            duration_estimate_seconds=round(duration_est, 1),
+        )
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.exception("voiceover failed")
+        raise HTTPException(status_code=502, detail=f"Voiceover failed: {e}")
+
+
+@api.get("/voiceover/{job_id}/audio")
+async def get_voiceover_audio(job_id: str):
+    doc = await db.voiceovers.find_one({"id": job_id}, {"_id": 0})
+    if not doc:
+        raise HTTPException(status_code=404, detail="Voiceover not found")
+    path = Path(doc["path"])
+    if not path.exists():
+        raise HTTPException(status_code=410, detail="Audio file expired")
+    return Response(content=path.read_bytes(), media_type="audio/mpeg")
+
+
+# --- Captions (Whisper) ---
+@api.post("/captions/generate", response_model=CaptionsResponse)
+async def generate_captions(req: CaptionsRequest):
+    _check_key()
+    doc = await db.voiceovers.find_one({"id": req.voiceover_job_id}, {"_id": 0})
+    if not doc:
+        raise HTTPException(status_code=404, detail="Voiceover not found")
+    path = Path(doc["path"])
+    if not path.exists():
+        raise HTTPException(status_code=410, detail="Audio file expired")
+    try:
+        stt = OpenAISpeechToText(api_key=EMERGENT_LLM_KEY)
+        with open(path, "rb") as f:
+            resp = await stt.transcribe(
+                file=f,
+                model="whisper-1",
+                response_format="verbose_json",
+            )
+        # litellm returns a dict-like
+        if hasattr(resp, "model_dump"):
+            data = resp.model_dump()
+        elif hasattr(resp, "dict"):
+            data = resp.dict()
+        elif isinstance(resp, dict):
+            data = resp
+        else:
+            data = json.loads(str(resp))
+        raw_segments = data.get("segments") or []
+        segments: List[CaptionSegment] = []
+        for i, seg in enumerate(raw_segments):
+            segments.append(
+                CaptionSegment(
+                    id=int(seg.get("id", i)),
+                    start=float(seg.get("start", 0.0)),
+                    end=float(seg.get("end", 0.0)),
+                    text=(seg.get("text") or "").strip(),
+                )
+            )
+        srt = _segments_to_srt([s.model_dump() for s in segments])
+        return CaptionsResponse(segments=segments, srt=srt)
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.exception("captions failed")
+        raise HTTPException(status_code=502, detail=f"Captions failed: {e}")
+
+
+# --- Thumbnails ---
+@api.post("/thumbnails/generate", response_model=ThumbnailResponse)
+async def generate_thumbnails(req: ThumbnailRequest):
+    _check_key()
+    # Prepend YouTube-thumbnail-style guidance to drive higher CTR
+    prompt = (
+        "YouTube thumbnail, 16:9 widescreen composition, vibrant, ultra-bold, "
+        "high contrast, dramatic lighting, eye-catching colors (signal red, electric blue, "
+        "neon yellow), clean focal subject, oversized graphic elements, suitable for a tech / AI "
+        "channel called AI Scale Labs. No text overlays unless requested. "
+        f"Subject: {req.prompt}"
+    )
+    try:
+        gen = OpenAIImageGeneration(api_key=EMERGENT_LLM_KEY)
+        # Generate variants by calling N times (gpt-image-1 returns one good image per call)
+        image_bytes_list: List[bytes] = []
+        for _ in range(req.num_variants):
+            imgs = await gen.generate_images(
+                prompt=prompt,
+                model="gpt-image-1",
+                number_of_images=1,
+                quality="low",
+            )
+            if imgs:
+                image_bytes_list.append(imgs[0])
+        if not image_bytes_list:
+            raise RuntimeError("No images returned")
+        job_id = str(uuid.uuid4())
+        b64_list = [base64.b64encode(b).decode("ascii") for b in image_bytes_list]
+        # Save first variant to disk for downloads
+        path = TMP_DIR / f"thumb-{job_id}.png"
+        path.write_bytes(image_bytes_list[0])
+        doc = {
+            "id": job_id,
+            "prompt": req.prompt,
+            "num_variants": req.num_variants,
+            "path": str(path),
+            "created_at": _now_iso(),
+        }
+        await db.thumbnails.insert_one(doc)
+        return ThumbnailResponse(job_id=job_id, images_base64=b64_list)
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.exception("thumbnail failed")
+        raise HTTPException(status_code=502, detail=f"Thumbnail failed: {e}")
+
+
+# --- Projects CRUD ---
+@api.get("/projects", response_model=List[Project])
+async def list_projects():
+    docs = await db.projects.find({}, {"_id": 0}).sort("created_at", -1).to_list(500)
+    return docs
+
+
+@api.post("/projects", response_model=Project)
+async def create_project(req: ProjectCreate):
+    pid = str(uuid.uuid4())
+    now = _now_iso()
     doc = {
-        "id": str(uuid.uuid4()),
-        "device_id": payload.device_id,
-        "tool_id": payload.tool_id,
-        "created_at": datetime.now(timezone.utc).isoformat(),
+        "id": pid,
+        "title": req.title,
+        "topic": req.topic,
+        "script": req.script,
+        "seo": req.seo,
+        "voiceover_job_id": req.voiceover_job_id,
+        "captions_srt": req.captions_srt,
+        "thumbnail_job_id": req.thumbnail_job_id,
+        "thumbnail_base64": req.thumbnail_base64,
+        "status": req.status,
+        "created_at": now,
+        "updated_at": now,
     }
-    await db.favorites.update_one(
-        {"device_id": payload.device_id, "tool_id": payload.tool_id},
-        {"$setOnInsert": doc},
-        upsert=True,
-    )
-    existing = await db.favorites.find_one(
-        {"device_id": payload.device_id, "tool_id": payload.tool_id},
-        {"_id": 0},
-    )
-    return existing
+    await db.projects.insert_one(doc)
+    saved = await db.projects.find_one({"id": pid}, {"_id": 0})
+    return saved
 
 
-@api_router.delete("/favorites")
-async def remove_favorite(device_id: str, tool_id: str):
-    res = await db.favorites.delete_one({"device_id": device_id, "tool_id": tool_id})
-    return {"deleted": res.deleted_count}
+@api.get("/projects/{project_id}", response_model=Project)
+async def get_project(project_id: str):
+    doc = await db.projects.find_one({"id": project_id}, {"_id": 0})
+    if not doc:
+        raise HTTPException(status_code=404, detail="Project not found")
+    return doc
 
 
-app.include_router(api_router)
+@api.put("/projects/{project_id}", response_model=Project)
+async def update_project(project_id: str, req: ProjectUpdate):
+    existing = await db.projects.find_one({"id": project_id}, {"_id": 0})
+    if not existing:
+        raise HTTPException(status_code=404, detail="Project not found")
+    patch = {k: v for k, v in req.model_dump().items() if v is not None}
+    patch["updated_at"] = _now_iso()
+    await db.projects.update_one({"id": project_id}, {"$set": patch})
+    saved = await db.projects.find_one({"id": project_id}, {"_id": 0})
+    return saved
 
+
+@api.delete("/projects/{project_id}")
+async def delete_project(project_id: str):
+    res = await db.projects.delete_one({"id": project_id})
+    if res.deleted_count == 0:
+        raise HTTPException(status_code=404, detail="Project not found")
+    return {"deleted": 1}
+
+
+# --- Dashboard stats ---
+@api.get("/stats")
+async def stats():
+    total = await db.projects.count_documents({})
+    voices = await db.voiceovers.count_documents({})
+    thumbs = await db.thumbnails.count_documents({})
+    hours_saved = total * 3  # rough estimate: 3 hours saved per generated project
+    return {
+        "videos_generated": total,
+        "voiceovers": voices,
+        "thumbnails": thumbs,
+        "hours_saved": hours_saved,
+    }
+
+
+app.include_router(api)
 app.add_middleware(
     CORSMiddleware,
     allow_credentials=True,
@@ -356,12 +636,6 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
-
-logging.basicConfig(
-    level=logging.INFO,
-    format='%(asctime)s - %(name)s - %(levelname)s - %(message)s'
-)
-logger = logging.getLogger(__name__)
 
 
 @app.on_event("shutdown")

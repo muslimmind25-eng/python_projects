@@ -1,18 +1,23 @@
-// Shared theme tokens — matches /app/design_guidelines.json
+// Design tokens — AI Scale Studio (dark Swiss high-contrast)
 export const colors = {
-  surface: "#FAFAFA",
-  surfaceSecondary: "#FFFFFF",
-  surfaceTertiary: "#F0F0F0",
-  surfaceInverse: "#1C1C1C",
-  onSurface: "#1C1C1C",
-  onSurfaceMuted: "#5A5A5A",
-  onSurfaceFaint: "#9A9A9A",
-  brand: "#EF476F",
-  brandSecondary: "#FFD166",
-  brandTertiary: "#06D6A0",
-  border: "#E5E5E5",
-  borderStrong: "#CCCCCC",
-  divider: "#F0F0F0",
+  bg: "#050505",
+  surface: "#0A0A0A",
+  elevated: "#141414",
+  highlight: "#1E1E1E",
+  border: "#27272A",
+  borderHover: "#3F3F46",
+  text: "#FFFFFF",
+  textSecondary: "#A1A1AA",
+  textMuted: "#71717A",
+  textInverse: "#050505",
+  brand: "#FA3232",
+  brandHover: "#DC2626",
+  brandActive: "#B91C1C",
+  brandSubtle: "rgba(250,50,50,0.10)",
+  success: "#10B981",
+  warning: "#F59E0B",
+  error: "#EF4444",
+  info: "#3B82F6",
 };
 
 export const spacing = {
@@ -26,24 +31,20 @@ export const spacing = {
 };
 
 export const radius = {
-  sm: 6,
-  md: 12,
-  lg: 20,
+  sm: 4,
+  md: 6,
+  lg: 8,
+  xl: 12,
   pill: 999,
 };
 
-export const fonts = {
-  display: "System", // Falls back since we don't bundle Fredoka
-  text: "System",
-};
+export const SIDEBAR_WIDTH = 248;
+export const TOPBAR_HEIGHT = 64;
 
-export const shadow = {
-  // Tier-2 shadow used on chunky cards
-  card: {
-    shadowColor: "#000",
-    shadowOpacity: 0.08,
-    shadowRadius: 18,
-    shadowOffset: { width: 0, height: 8 },
-    elevation: 5,
-  },
+export const fontWeight = {
+  regular: "400" as const,
+  medium: "500" as const,
+  semibold: "600" as const,
+  bold: "700" as const,
+  black: "900" as const,
 };

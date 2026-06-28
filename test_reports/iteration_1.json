@@ -1,0 +1,77 @@
+{
+  "summary": "AI Scale Studio full E2E review complete. Backend pytest: 15/15 passed (100%) covering health, topics, scripts, SEO, voiceover (male->onyx, female->nova), captions, thumbnails (gpt-image-1, real PNG > 10KB), projects CRUD with _id excluded, and stats. Frontend mobile/desktop preview: all critical flows working at 1280x800 — Dashboard KPIs + hero + quick actions, sidebar navigation, Topic Generator (5 cards in ~6s with SEO badges, Use-in-Script Studio prefills topic via store), Script Studio (HOOK/INTRO/MAIN/CTA/OUTRO + Copy + Go-to-Voiceover), Voiceover Lab (Onyx, audio player + MP3 download + Captions/SRT download), SEO Pack (Title 60 chars, Description 1231 chars, Copy buttons for tags/keywords/hashtags, Save-as-project navigates to /projects), Projects (card opens modal with Delete/SRT/MP3 buttons, delete confirm flow works). Two RN-web console issues detected (Unexpected text node + pointerEvents deprecation) — non-blocking but should be cleaned up.",
+  "backend_issues": {
+    "critical": [],
+    "minor": []
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {
+        "component": "Toast (src/components/Toast.tsx)",
+        "issue": "Multiple toasts fired in quick succession overlap in the top-right (e.g., 'Project created' immediately followed by 'Project deleted' renders on top of each other and also obscures the Refresh button in Projects header). Recommend vertical stacking with offset or single-toast queue.",
+        "testID": "toast-host",
+        "priority": "LOW"
+      },
+      {
+        "component": "AppShell sidebar/drawer",
+        "issue": "Both the desktop sidebar and the mobile drawer render simultaneously in the DOM at desktop widths, producing two nodes with the same testID (e.g., two nav-seo). The first match in test automation is the hidden drawer copy, which causes click intercepts. Recommend conditional rendering by viewport or distinct testIDs (e.g., nav-seo-side vs nav-seo-drawer).",
+        "testID": "nav-*",
+        "priority": "MEDIUM"
+      },
+      {
+        "component": "app/scripts.tsx",
+        "issue": "Direct navigation to /scripts?topic=... does NOT prefill the topic input. Only works when arriving via the in-app 'Use in Script Studio' button (zustand store). If deep-linking is desired, the page should read the URL query param on mount as a fallback.",
+        "testID": "script-topic-input",
+        "priority": "LOW"
+      }
+    ],
+    "integration_issues": [],
+    "design_issues": [
+      {
+        "screen": "Projects header",
+        "issues": [
+          "'Project created' / 'Project deleted' toast overlays the Refresh (refresh-projects-btn) button at desktop width."
+        ]
+      }
+    ],
+    "react_native_issues": [
+      {
+        "component": "Multiple screens (recurring console error)",
+        "issue": "Console error: 'Unexpected text node: . A text node cannot be a child of a <View>.' Fires on every page load. A stray string/whitespace is being rendered directly inside a <View>. Audit JSX for raw text or template-literal whitespace not wrapped in <Text>. Reference: appears across app/index.tsx, app/topics.tsx, app/scripts.tsx (likely from a conditional or .join in src/components/AppShell.tsx or ui.tsx)."
+      },
+      {
+        "component": "Multiple components (Pressable / TouchableOpacity)",
+        "issue": "Deprecation warning: 'props.pointerEvents is deprecated. Use style.pointerEvents'. Move pointerEvents from props to style on impacted components (likely src/components/Toast.tsx uses pointerEvents='none' as a prop). Reference: src/components/Toast.tsx:52."
+      }
+    ]
+  },
+  "test_report_links": [
+    "/app/backend/tests/conftest.py",
+    "/app/backend/tests/test_ai_scale_studio.py",
+    "/app/test_reports/pytest/pytest_results.xml"
+  ],
+  "action_items": [
+    "Fix the recurring RN warning 'Unexpected text node' — audit JSX for raw whitespace/string siblings of <Text> children inside <View>. Likely culprits: src/components/AppShell.tsx, src/components/ui.tsx (Badge/Card), or template-string whitespace in any of the screen files.",
+    "Migrate pointerEvents prop to style.pointerEvents (src/components/Toast.tsx:52) to silence RN-web deprecation warning.",
+    "AppShell: avoid rendering both sidebar and drawer with shared testIDs at the same viewport — either conditionally render or give the drawer copies unique testIDs.",
+    "Toast: stack multiple toasts with vertical offset (or animate them up the stack) so they don't overlap each other or hide the Refresh button on Projects.",
+    "(Optional) scripts.tsx: also read URL query param `topic` on mount so /scripts?topic=... deep links prefill the input."
+  ],
+  "critical_code_review_comments": [
+    "server.py is 644 lines — over the 700-line threshold guideline only after one more feature. Consider splitting into routers/topics.py, routers/voiceover.py, etc. before it grows further.",
+    "VOICE_MAP, prompt strings and the SRT helper could move into a utils module to keep route handlers slim.",
+    "Thumbnail endpoint loops `num_variants` sequential image generations — fine for variants<=4 but could be parallelised with asyncio.gather to halve latency.",
+    "/api/voiceover/{job_id}/audio returns 410 'Audio file expired' if /tmp is wiped; the FE doesn't surface that distinctly. Consider catching 410 in voiceover/projects screens with a friendlier message.",
+    "All endpoints use HTTPException + meaningful 4xx/5xx, env vars come from .env, MongoDB _id is correctly excluded with projection {'_id': 0} — good."
+  ],
+  "updated_files": [
+    "/app/backend/tests/conftest.py (new)",
+    "/app/backend/tests/test_ai_scale_studio.py (new)"
+  ],
+  "success_rate": {"backend": "100%", "frontend": "100% (all critical flows working; minor RN console issues only)"},
+  "seed_data_creation": "No persistent seed data created. Test runs create one TEST_ project and a temporary project via SEO save; both are deleted at end of their respective tests/flows. Voiceover + thumbnail Mongo docs from test runs remain (not user-visible, used as stats only).",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Backend pytest suite at /app/backend/tests/test_ai_scale_studio.py is the source of truth for regressions — it runs in ~45s end-to-end (includes one ~25s gpt-image-1 thumbnail call). Backend uses EXPO_PUBLIC_BACKEND_URL from /app/frontend/.env (production URL https://ai-homework-helper-60.preview.emergentagent.com). For UI tests use viewport 1280x800 so the sidebar shows; at <900px the drawer mode is active. The duplicate testIDs from sidebar+drawer rendering at desktop width is a known footgun — prefer page.locator('[data-testid=...]').last() or click on visible-only selectors. The Whisper captions endpoint requires the voiceover .mp3 to still exist at /tmp/ai_scale_studio/voice-{job_id}.mp3, so always test captions in the same backend session (or right after generating voice).",
+  "rca_of_issue": "N/A — no functional bugs found. The two RN console issues are noise/UX polish, not blockers."
+}

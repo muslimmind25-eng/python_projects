@@ -1,14 +1,15 @@
 import { Stack } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
 import { useEffect } from "react";
-import { LogBox, StatusBar } from "react-native";
+import { LogBox, View, StyleSheet } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 
 import { useIconFonts } from "@/src/hooks/use-icon-fonts";
+import { ToastHost } from "@/src/components/Toast";
+import { colors } from "@/src/theme";
 
 LogBox.ignoreAllLogs(true);
-
 SplashScreen.preventAutoHideAsync();
 
 export default function RootLayout() {
@@ -23,17 +24,26 @@ export default function RootLayout() {
   if (!loaded && !error) return null;
 
   return (
-    <GestureHandlerRootView style={{ flex: 1 }}>
+    <GestureHandlerRootView style={styles.root}>
       <SafeAreaProvider>
-        <StatusBar barStyle="dark-content" backgroundColor="#FAFAFA" />
-        <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: "#FAFAFA" } }}>
-          <Stack.Screen name="(tabs)" />
-          <Stack.Screen
-            name="tool/[id]"
-            options={{ presentation: "card", animation: "slide_from_right" }}
+        <View style={styles.root}>
+          <Stack
+            screenOptions={{
+              headerShown: false,
+              contentStyle: { backgroundColor: colors.bg },
+              animation: "fade",
+            }}
           />
-        </Stack>
+          <ToastHost />
+        </View>
       </SafeAreaProvider>
     </GestureHandlerRootView>
   );
 }
+
+const styles = StyleSheet.create({
+  root: {
+    flex: 1,
+    backgroundColor: colors.bg,
+  },
+});
